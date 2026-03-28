@@ -101,4 +101,3 @@ Default prefix is `/usr/local`:
 - The `LICENSE` in this repository applies only to files in this repository.
 - Upstream projects keep their own licensing and copyright terms.
 - If third-party files are later added, keep their license texts and attribution intact.
-
