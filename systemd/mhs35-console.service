@@ -1,0 +1,13 @@
+[Unit]
+Description=Map tty1 to SPI framebuffer via lcd-addon-manager
+After=multi-user.target
+Wants=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/lcd-addon-manager console-map-once
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+

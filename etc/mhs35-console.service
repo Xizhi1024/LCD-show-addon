@@ -1,0 +1,12 @@
+[Unit]
+Description=Map tty1 to SPI framebuffer (MHS35)
+After=multi-user.target
+Wants=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'fb_idx=""; for fb in /sys/class/graphics/fb*; do [ -d "$fb" ] || continue; name="$(cat "$fb/name" 2>/dev/null || true)"; case "$name" in *ili9486*|*fbtft*|*piscreen*|*mi0283qt*) fb_idx="${fb##*fb}"; break;; esac; done; if [ -z "$fb_idx" ]; then for fb in /sys/class/graphics/fb*; do [ -d "$fb" ] || continue; size="$(cat "$fb/virtual_size" 2>/dev/null || true)"; case "$size" in 480,320|320,480) fb_idx="${fb##*fb}"; break;; esac; done; fi; if [ -z "$fb_idx" ]; then fb_idx="0"; echo "mhs35-console: SPI framebuffer not found, fallback to fb0" >/dev/kmsg 2>/dev/null || true; fi; con2fbmap 1 "$fb_idx" || true; chvt 1 || true'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+# Logs
+*.log
+
+# Local editor or OS files
+.DS_Store
+Thumbs.db
+

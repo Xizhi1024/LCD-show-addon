@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ENV_FILE="/etc/default/lcd-show-addon"
+
+run_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+load_defaults() {
+  if [ -f "$ENV_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$ENV_FILE"
+  fi
+}
+
+find_spi_fb_index() {
+  local fb idx name size
+
+  for fb in /sys/bus/spi/devices/spi0.0/graphics/fb*; do
+    [ -e "$fb" ] || continue
+    idx="${fb##*fb}"
+    printf '%s\n' "$idx"
+    return 0
+  done
+
+  for fb in /sys/class/graphics/fb*; do
+    [ -d "$fb" ] || continue
+    idx="${fb##*fb}"
+    name="$(tr -d '\0' < "${fb}/name" 2>/dev/null || true)"
+    if echo "$name" | grep -Eiq 'ili9486|fbtft|piscreen|mi0283qt'; then
+      printf '%s\n' "$idx"
+      return 0
+    fi
+  done
+
+  for fb in /sys/class/graphics/fb*; do
+    [ -d "$fb" ] || continue
+    idx="${fb##*fb}"
+    size="$(cat "${fb}/virtual_size" 2>/dev/null || true)"
+    case "$size" in
+      480,320|320,480)
+        printf '%s\n' "$idx"
+        return 0
+        ;;
+    esac
+  done
+
+  printf '0\n'
+}
+
+console_map_once() {
+  local fb_idx
+  fb_idx="$(find_spi_fb_index)"
+
+  run_root systemctl enable getty@tty1
+  run_root systemctl start getty@tty1 || true
+  run_root con2fbmap 1 "$fb_idx" || true
+  run_root chvt 1 || true
+  echo "tty1 mapped to fb${fb_idx}"
+}
+
+console_enable() {
+  run_root systemctl enable --now mhs35-console.service
+  echo "mhs35-console.service enabled."
+}
+
+console_disable() {
+  run_root systemctl disable --now mhs35-console.service || true
+  echo "mhs35-console.service disabled."
+}
+
+drm_check() {
+  local boot_dir config_file overlay_line
+
+  if [ -d /boot/firmware ]; then
+    boot_dir="/boot/firmware"
+  else
+    boot_dir="/boot"
+  fi
+  config_file="${boot_dir}/config.txt"
+
+  echo "== Addon DRM Check =="
+  echo "boot_dir: ${boot_dir}"
+  echo "config:   ${config_file}"
+
+  if [ -f "$config_file" ]; then
+    overlay_line="$(grep -E '^[[:space:]]*dtoverlay=' "$config_file" | grep -E 'piscreen|mhs35|mhs35ips|vc4-kms-v3d' || true)"
+    if [ -n "$overlay_line" ]; then
+      echo "-- overlay lines --"
+      echo "$overlay_line"
+    else
+      echo "No relevant overlay lines found."
+    fi
+  else
+    echo "config.txt not found."
+  fi
+
+  echo "-- DRM cards --"
+  ls -1 /dev/dri/card* 2>/dev/null || echo "No /dev/dri/card* found"
+
+  echo "-- kernel messages (tail) --"
+  run_root dmesg | grep -Ei 'piscreen|mi0283qt|drm|spi|fb|ads7846|ili9486' | tail -20 || true
+}
+
+touch_rotate() {
+  load_defaults
+
+  if ! command -v mhs35-touch-orientation >/dev/null 2>&1; then
+    echo "mhs35-touch-orientation is not installed."
+    exit 1
+  fi
+
+  if [ "${LCD_ADDON_USER:-}" != "" ]; then
+    run_root mhs35-touch-orientation "$@" --user="${LCD_ADDON_USER}"
+  else
+    run_root mhs35-touch-orientation "$@"
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  lcd-addon-manager <command> [args]
+
+Commands:
+  touch-rotate <0|90|180|270> [options]
+  console-enable
+  console-disable
+  console-map-once
+  drm-check
+  help
+EOF
+}
+
+if [ $# -eq 0 ]; then
+  usage
+  exit 0
+fi
+
+case "$1" in
+  touch-rotate)
+    shift
+    touch_rotate "$@"
+    ;;
+  console-enable)
+    console_enable
+    ;;
+  console-disable)
+    console_disable
+    ;;
+  console-map-once)
+    console_map_once
+    ;;
+  drm-check)
+    drm_check
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    echo "Unknown command: $1"
+    usage
+    exit 1
+    ;;
+esac
+
