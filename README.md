@@ -1,5 +1,5 @@
 # LCD-show Addon (Pi5 / Bookworm Release)
-
+# MHS35 IPS 
 This repository is an addon layer for the LCD-show ecosystem, focused on Pi5 and Bookworm workflows.
 
 Release info:
